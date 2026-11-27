@@ -5,8 +5,8 @@
 
 namespace Icinga\Web;
 
-use Icinga\Application\Config;
 use Icinga\Util\Csp;
+use Icinga\Util\TimezoneDetect;
 use Zend_Controller_Response_Http;
 use Icinga\Application\Icinga;
 use Icinga\Web\Response\JsonResponse;
@@ -78,6 +78,15 @@ class Response extends Zend_Controller_Response_Http
      * @var bool
      */
     protected $overrideWindowId = false;
+
+    /**
+     * The current timezone
+     *
+     * Will cause an update to the icingaweb-timezone cookie if it differs from the cached value in the request.
+     *
+     * @var ?string
+     */
+    protected ?string $timezone = null;
 
     /**
      * Get the auto-refresh interval
@@ -303,6 +312,32 @@ class Response extends Zend_Controller_Response_Http
     }
 
     /**
+     * Get the current timezone
+     *
+     * @return ?string
+     */
+    public function getTimezone(): ?string
+    {
+        return $this->timezone;
+    }
+
+    /**
+     * Set the current timezone
+     *
+     * If the timezone differs from the cached value in the request, the icingaweb-timezone cookie will be updated.
+     *
+     * @param ?string $timezone
+     *
+     * @return $this
+     */
+    public function setTimezone(?string $timezone): static
+    {
+        $this->timezone = $timezone;
+
+        return $this;
+    }
+
+    /**
      * Entry point for HTTP responses in JSON format
      *
      * @return JsonResponse
@@ -390,6 +425,16 @@ class Response extends Zend_Controller_Response_Http
 
         if (! $this->getHeader('Content-Type', true)) {
             $this->setHeader('Content-Type', static::DEFAULT_CONTENT_TYPE);
+        }
+
+        $currentTimezone = $this->getTimezone();
+        $cachedTimezone = $request->getCookie('icingaweb-timezone');
+        if (isset($currentTimezone) && (! isset($cachedTimezone) || $cachedTimezone !== $currentTimezone)) {
+            $this->setCookie(
+                (new Cookie('icingaweb-timezone', $currentTimezone))
+                    ->setExpire(time() + 60 * 60 * 24 * 30)
+                    ->setHttpOnly(false)
+            );
         }
     }
 

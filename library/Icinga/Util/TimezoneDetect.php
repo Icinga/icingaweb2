@@ -29,7 +29,7 @@ class TimezoneDetect
      *
      * @var string
      */
-    public static $cookieName = 'icingaweb2-tzo';
+    public static $cookieName = 'icingaweb-timezone';
 
     /**
      * Create new object and try to identify the timezone

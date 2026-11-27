@@ -577,7 +577,23 @@
          */
         generateId: function(len) {
             return this.shuffleString('abcefghijklmnopqrstuvwxyz').substr(0, len);
-        }
+        },
+
+        /**
+         * Read cookie data
+         * In case of multiple cookies with the same name, the first one will be returned
+         * @param {string} name
+         * @returns {string|null}
+         */
+        readCookie(name) {
+            const value = `; ${document.cookie}`;
+            const parts = value.split(`; ${name}=`);
+            if (parts.length >= 2) {
+                return decodeURIComponent(parts[1].split(';').shift());
+            }
+
+            return null;
+        },
     };
 
 }(Icinga, jQuery));
