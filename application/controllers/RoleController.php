@@ -269,7 +269,7 @@ class RoleController extends AuthBackendController
             }
 
             $domain = '';
-            if ($backend instanceof DomainAwareInterface) {
+            if ($backend instanceof DomainAwareInterface && $backend->getDomain()) {
                 $domain = '@' . $backend->getDomain();
             }
 
