@@ -24,6 +24,7 @@ use Icinga\User\Preferences\PreferencesStore;
 use Icinga\Web\Session;
 use LogicException;
 use Throwable;
+use WeakMap;
 
 class Auth
 {
@@ -63,6 +64,17 @@ class Auth
     private bool $authPerformed = false;
 
     /**
+     * Execution contexts currently dispatching session authentication hooks
+     *
+     * An entry lets hook selection and callbacks check the restored user's permissions
+     * before bootstrap completes authentication. The key is the current fiber, or this
+     * Auth instance when dispatch runs outside a fiber.
+     *
+     * @var WeakMap<Fiber<mixed, mixed, mixed, mixed>|self, true>
+     */
+    private WeakMap $activeSessionHookContexts;
+
+    /**
      * Fibers that were suspended during authentication
      *
      * This is used to resume fibers after authentication has been performed.
@@ -76,6 +88,7 @@ class Auth
      */
     private function __construct()
     {
+        $this->activeSessionHookContexts = new WeakMap();
     }
 
     /**
@@ -108,7 +121,7 @@ class Auth
      */
     public function isAuthenticated()
     {
-        if (! $this->authPerformed) {
+        if (! $this->authPerformed && ! isset($this->activeSessionHookContexts[Fiber::getCurrent() ?? $this])) {
             $fiber = Fiber::getCurrent();
             if ($fiber !== null) {
                 Logger::debug(
@@ -274,8 +287,13 @@ class Auth
     /**
      * Try to authenticate the user with the current session
      *
-     * Authentication for externally-authenticated users will be revoked if the username changed or external
-     * authentication is no longer in effect
+     * Authentication for external users is revoked if the username changed or external
+     * authentication ended.
+     *
+     * Authentication hooks can query the authentication state of a valid session user.
+     * Call authenticate() to complete authentication for the request.
+     *
+     * @return void
      */
     public function authenticateFromSession()
     {
@@ -289,7 +307,17 @@ class Auth
         }
 
         if ($this->user !== null) {
-            AuthenticationHook::triggerAuthFromSession($this->user);
+            $context = Fiber::getCurrent() ?? $this;
+            $alreadyInSessionHook = isset($this->activeSessionHookContexts[$context]);
+            $this->activeSessionHookContexts[$context] = true;
+            try {
+                AuthenticationHook::triggerAuthFromSession($this->user);
+            } finally {
+                // A nested call must leave permission checks enabled for the outer hook.
+                if (! $alreadyInSessionHook) {
+                    unset($this->activeSessionHookContexts[$context]);
+                }
+            }
         }
     }
 
