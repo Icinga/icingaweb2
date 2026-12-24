@@ -12,6 +12,7 @@ use Icinga\Data\ResourceFactory;
 use Icinga\Exception\IcingaException;
 use Icinga\Authentication\User\DbUserBackend;
 use Icinga\Module\Setup\Step;
+use Icinga\User;
 
 class AuthenticationStep extends Step
 {
@@ -66,8 +67,19 @@ class AuthenticationStep extends Step
     protected function createRolesIni()
     {
         if (isset($this->data['adminAccountData']['username'])) {
+            $username = $this->data['adminAccountData']['username'];
+            if (! empty($this->data['backendConfig']['domain'])) {
+                // Roles are matched by the full username, i.e. including the domain users have to log in with
+                $user = new User($username);
+                if (! $user->hasDomain()) {
+                    $user->setDomain($this->data['backendConfig']['domain']);
+                }
+
+                $username = $user->getUsername();
+            }
+
             $config = [
-                'users'         => $this->data['adminAccountData']['username'],
+                'users'         => $username,
                 'permissions'   => '*'
             ];
 
